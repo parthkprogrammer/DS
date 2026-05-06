@@ -1,0 +1,179 @@
+✅ Assignment 2: Distributed Calculator using CORBA & Java IDL
+
+⚠️ Important: This assignment requires JDK 1.8 exactly — idlj and orbd tools were removed in JDK 11+.
+
+
+📁 Step 1: Setup
+Create a folder, e.g., CORBA_Calc, and open it in command prompt. All commands run from this folder.
+
+📄 Step 2: Create All Files
+File 1: CalcApp.idl
+idlmodule CalcApp
+{
+    interface Calc
+    {
+        exception DivisionByZero {};
+        float sum(in float a, in float b);
+        float div(in float a, in float b) raises (DivisionByZero);
+        float mul(in float a, in float b);
+        float sub(in float a, in float b);
+    };
+};
+File 2: CalcServer.java
+javaimport CalcApp.*;
+import CalcApp.CalcPackage.DivisionByZero;
+import org.omg.CosNaming.*;
+import org.omg.CosNaming.NamingContextPackage.*;
+import org.omg.CORBA.*;
+import org.omg.PortableServer.*;
+
+class CalcImpl extends CalcPOA {
+    private ORB orb;
+
+    public void setORB(ORB orb_val) { orb = orb_val; }
+
+    public float sum(float a, float b) { return a + b; }
+
+    public float div(float a, float b) throws DivisionByZero {
+        if (b == 0) throw new CalcApp.CalcPackage.DivisionByZero();
+        return a / b;
+    }
+
+    public float mul(float a, float b) { return a * b; }
+
+    public float sub(float a, float b) { return a - b; }
+}
+
+public class CalcServer {
+    public static void main(String args[]) {
+        try {
+            ORB orb = ORB.init(args, null);
+
+            POA rootpoa = POAHelper.narrow(orb.resolve_initial_references("RootPOA"));
+            rootpoa.the_POAManager().activate();
+
+            CalcImpl calcImpl = new CalcImpl();
+            calcImpl.setORB(orb);
+
+            org.omg.CORBA.Object ref = rootpoa.servant_to_reference(calcImpl);
+            Calc href = CalcHelper.narrow(ref);
+
+            org.omg.CORBA.Object objRef = orb.resolve_initial_references("NameService");
+            NamingContextExt ncRef = NamingContextExtHelper.narrow(objRef);
+
+            NameComponent path[] = ncRef.to_name("Calc");
+            ncRef.rebind(path, href);
+
+            System.out.println("Ready..");
+            orb.run();
+        } catch (Exception e) {
+            System.err.println("ERROR: " + e);
+            e.printStackTrace();
+        }
+    }
+}
+File 3: CalcClient.java
+javaimport java.io.*;
+import CalcApp.*;
+import CalcApp.CalcPackage.DivisionByZero;
+import org.omg.CosNaming.*;
+import org.omg.CosNaming.NamingContextPackage.*;
+import org.omg.CORBA.*;
+import static java.lang.System.out;
+
+public class CalcClient {
+    static Calc calcImpl;
+    static BufferedReader br = new BufferedReader(new InputStreamReader(System.in));
+
+    public static void main(String args[]) {
+        try {
+            ORB orb = ORB.init(args, null);
+
+            org.omg.CORBA.Object objRef = orb.resolve_initial_references("NameService");
+            NamingContextExt ncRef = NamingContextExtHelper.narrow(objRef);
+
+            calcImpl = CalcHelper.narrow(ncRef.resolve_str("Calc"));
+
+            while (true) {
+                out.println("1. Sum");
+                out.println("2. Sub");
+                out.println("3. Mul");
+                out.println("4. Div");
+                out.println("5. Exit");
+                out.print("choice: ");
+
+                try {
+                    String opt = br.readLine();
+                    if (opt.equals("5")) break;
+                    else if (opt.equals("1"))
+                        out.println("a+b= " + calcImpl.sum(getFloat("a"), getFloat("b")));
+                    else if (opt.equals("2"))
+                        out.println("a-b= " + calcImpl.sub(getFloat("a"), getFloat("b")));
+                    else if (opt.equals("3"))
+                        out.println("a*b= " + calcImpl.mul(getFloat("a"), getFloat("b")));
+                    else if (opt.equals("4")) {
+                        try {
+                            out.println("a/b= " + calcImpl.div(getFloat("a"), getFloat("b")));
+                        } catch (DivisionByZero de) {
+                            out.println("Division by zero!!!");
+                        }
+                    }
+                } catch (Exception e) {
+                    out.println("Error with numbers");
+                }
+                out.println("");
+            }
+        } catch (Exception e) {
+            System.out.println("ERROR: " + e);
+            e.printStackTrace();
+        }
+    }
+
+    static float getFloat(String number) throws Exception {
+        out.print(number + ": ");
+        return Float.parseFloat(br.readLine());
+    }
+}
+
+🔨 Step 3: Generate Stubs & Skeletons from IDL
+idlj -fall CalcApp.idl
+This creates a CalcApp/ folder with these auto-generated files:
+
+Calc.java, CalcPOA.java, CalcHelper.java
+CalcHolder.java, CalcOperations.java, _CalcStub.java
+CalcPackage/DivisionByZero.java (for the exception)
+
+
+🔨 Step 4: Compile Everything
+javac *.java CalcApp/*.java CalcApp/CalcPackage/*.java
+
+🚀 Step 5: Start ORBD (Naming Service)
+Open PowerShell/CMD Window 1:
+orbd -ORBInitialPort 1050
+
+Leave this window open — it's the naming server.
+
+
+🖥️ Step 6: Start the Server
+Open PowerShell/CMD Window 2:
+java CalcServer -ORBInitialPort 1050 -ORBInitialHost localhost
+Expected output:
+Ready..
+
+💻 Step 7: Start the Client
+Open PowerShell/CMD Window 3:
+java CalcClient -ORBInitialPort 1050 -ORBInitialHost localhost
+Expected output:
+1. Sum
+2. Sub
+3. Mul
+4. Div
+5. Exit
+choice:
+Enter 1, then enter values for a and b to test!
+
+📋 Order to Run (Always follow this):
+StepCommandWindow1idlj -fall CalcApp.idlWindow 12javac *.java CalcApp/*.java CalcApp/CalcPackage/*.javaWindow 13orbd -ORBInitialPort 1050Window 1 (keep open)4java CalcServer -ORBInitialPort 1050 -ORBInitialHost localhostWindow 25java CalcClient -ORBInitialPort 1050 -ORBInitialHost localhostWindow 3
+
+⚠️ Common Errors & Fixes
+ErrorFixidlj not foundYou're not using JDK 8 — switch to JDK 1.8orbd not foundSame — needs JDK 1.8COMM_FAILUREStart orbd before the serverorg.omg.CORBA.ORBPackage errorRecompile all including CalcApp/CalcPackage/*.java

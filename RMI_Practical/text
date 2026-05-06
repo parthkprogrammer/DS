@@ -1,0 +1,9 @@
+Terminal 1
+rm *.class
+javac --release 17 *.java
+start rmiregistry
+java Server
+
+Terminal 2
+start rmiregistry
+java Client

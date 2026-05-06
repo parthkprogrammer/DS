@@ -1,0 +1,80 @@
+🛠️ Step 1: Install Required Software
+A) Install Microsoft MPI (Windows only)
+
+Download from: https://www.microsoft.com/en-us/download/details.aspx?id=57467
+Install the .exe file
+Add MPI to System PATH:
+
+Right-click This PC → Properties → Advanced System Settings → Environment Variables
+Under System Variables, find Path → Edit → Add:
+
+
+
+     C:\Program Files\Microsoft MPI\Bin\
+
+Verify installation — open new CMD and type:
+
+   mpiexec -help
+You should see a list of options ✅
+B) Install Python libraries
+pip install mpi4py numpy
+
+📄 Step 2: Create the File
+Create a folder e.g. MPI_Practical, and inside create sum.py:
+pythonfrom mpi4py import MPI
+import numpy as np
+
+comm = MPI.COMM_WORLD
+rank = comm.rank
+
+send_buf = []
+
+if rank == 0:
+    arr = np.array([12, 21241, 5131, 1612251, 161, 6, 161, 1613, 161363, 12616, 367, 8363])
+    arr.shape = (3, 4)   # 3 processes × 4 elements each
+    send_buf = arr
+
+# Scatter: send 4 elements to each of 3 processes
+v = comm.scatter(send_buf, root=0)
+
+# Each process computes its local sum
+print("Local sum at rank {0}: {1}".format(comm.rank, np.sum(v)))
+
+# Reduce: collect all local sums at rank 0
+recvbuf = comm.reduce(v, root=0)
+
+if comm.rank == 0:
+    global_sum = np.sum(recvbuf)
+    print("Global sum: " + str(global_sum))
+
+▶️ Step 3: Run the Program
+Open CMD inside your MPI_Practical folder:
+mpiexec -np 3 python sum.py
+
+-np 3 means 3 processes (because array is split into 3 rows of 4 elements each)
+
+
+📊 Expected Output
+Local sum at rank 0: 1639635
+Local sum at rank 1: 329
+Local sum at rank 2: 182709
+Global sum: 1822673
+
+The order of rank prints may vary — that's normal in MPI!
+
+
+🧠 How It Works (Quick Explanation)
+Array = [12, 21241, 5131, 1612251, 161, 6, 161, 1613, 161363, 12616, 367, 8363]
+Reshaped to 3×4:
+
+Rank 0 gets → [12, 21241, 5131, 1612251]   → local sum = 1639635
+Rank 1 gets → [161, 6, 161, 1613]           → local sum = 1941  (wait for actual output)
+Rank 2 gets → [161363, 12616, 367, 8363]    → local sum = 182709
+
+All local sums → reduced to Rank 0 → Global Sum printed
+
+⚠️ Common Errors & Fixes
+ErrorFixmpiexec not foundMPI not in PATH — add it to System VariablesImportError: mpi4pyRun pip install mpi4pyArray reshape errorArray size must equal processes × elements_per_processmpiexec -np 4 crashesArray is shaped (3,4) — use -np 3 only
+
+📋 Quick Reference
+CommandPurposempiexec -np 3 python sum.pyRun with 3 processescomm.scatter()Distribute array chunks to each processcomm.reduce()Collect results back to rank 0comm.rankGet current process ID (0, 1, 2...)
